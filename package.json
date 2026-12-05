@@ -1,0 +1,1 @@
+{ "name": "lazo-ia", "private": true, "type": "module", "engines": { "node": ">=20" } }
