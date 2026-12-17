@@ -6,6 +6,7 @@ export default function handler(req, res) {
     yape: { numero: e.YAPE_NUMERO || "", titular: e.YAPE_TITULAR || "" },
     plin: { numero: e.PLIN_NUMERO || "", titular: e.PLIN_TITULAR || "" },
     whatsapp: e.WHATSAPP || "",
-    linksTarjeta: { 1: e.LINK_TARJETA_1 || "", 2: e.LINK_TARJETA_2 || "" }
+    linksTarjeta: { 1: e.LINK_TARJETA_1 || "", 2: e.LINK_TARJETA_2 || "" },
+    mpPublicKey: e.MP_PUBLIC_KEY || ""
   });
 }
