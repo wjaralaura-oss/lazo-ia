@@ -530,17 +530,24 @@ const shead = (t, s) => `<div class="shead"><div>${s ? `<div class="mute small">
 let buyTier = 1, payTab = "yape";
 function waLink(text) { return CONFIG.whatsapp ? "https://wa.me/" + CONFIG.whatsapp.replace(/\D/g, "") + "?text=" + encodeURIComponent(text) : ""; }
 function checkout() {
-  const p = PLANS[buyTier], w = payTab === "yape" ? CONFIG.yape : CONFIG.plin, card = CONFIG.linksTarjeta[buyTier];
-  const wallet = `<div class="box"><div class="mute small">Paga ${soles(p.price)} por ${payTab === "yape" ? "Yape" : "Plin"} al número</div><div class="big">${w.numero ? esc(w.numero) : "Por configurar"}</div><div class="small">${w.titular ? "A nombre de " + esc(w.titular) : "El vendedor aún no agregó su número"}</div>
-    <div class="row" style="margin-top:10px"><button class="btn sm" data-act="copyNum" ${w.numero ? "" : "disabled"}>Copiar número</button><button class="btn sm" data-act="wallet" data-w="${payTab === "yape" ? "plin" : "yape"}">Prefiero ${payTab === "yape" ? "Plin" : "Yape"}</button></div></div>
+  const p = PLANS[buyTier], w = payTab === "plin" ? CONFIG.plin : CONFIG.yape, card = CONFIG.linksTarjeta[buyTier];
+  const wallet = `<div class="box"><div class="mute small">Paga ${soles(p.price)} por ${payTab === "plin" ? "Plin" : "Yape"} al número</div><div class="big">${w.numero ? esc(w.numero) : "Por configurar"}</div><div class="small">${w.titular ? "A nombre de " + esc(w.titular) : "El vendedor aún no agregó su número"}</div>
+    <div class="row" style="margin-top:10px"><button class="btn sm" data-act="copyNum" ${w.numero ? "" : "disabled"}>Copiar número</button><button class="btn sm" data-act="wallet" data-w="${payTab === "plin" ? "manual" : "plin"}">Prefiero ${payTab === "plin" ? "Yape" : "Plin"}</button></div></div>
     <ol class="how"><li>Yapea o plinea el monto exacto.</li><li>Escribe tus datos y el número de operación.</li><li>Envíalo por WhatsApp y recibe tu código de activación.</li></ol>
     <label for="cN">Tu nombre</label><input id="cN" maxlength="60"><label for="cOp">Número de operación</label><input id="cOp" inputmode="numeric" maxlength="20" placeholder="Ej. 01234567">
     <div class="row" style="margin-top:16px"><button class="btn pri" data-act="sendWa">Enviar comprobante por WhatsApp</button></div>`;
+  const auto = `<div class="box"><div class="mute small">Total</div><div class="big">${soles(p.price)}</div><div class="small">Pagas desde tu Yape y tu plan se activa al instante.</div></div>
+    <ol class="how"><li>Abre tu app Yape y toca <b>Código de aprobación</b> (en el menú).</li><li>Escribe aquí tu celular y ese código de 6 dígitos.</li><li>Toca Pagar: tu plan se activa en segundos.</li></ol>
+    <label for="yCel">Celular de tu Yape</label><input id="yCel" inputmode="numeric" maxlength="9" placeholder="9XXXXXXXX">
+    <label for="yOtp">Código de aprobación</label><input id="yOtp" inputmode="numeric" maxlength="6" placeholder="6 dígitos">
+    <label for="yMail">Tu correo (para tu comprobante)</label><input id="yMail" type="email" maxlength="120" placeholder="tucorreo@gmail.com">
+    <div class="row" style="margin-top:16px"><button class="btn pri" data-act="payYape" id="yBtn">Pagar ${soles(p.price)} con Yape</button></div><p class="note" id="yMsg"></p>
+    <p class="note">¿Prefieres Plin o yapear al número? <button class="btn sm" data-act="wallet" data-w="manual">Pagar manualmente</button></p>`;
   const tarjeta = `<div class="box"><div class="mute small">Total</div><div class="big">${soles(p.price)}</div><div class="small">Visa, Mastercard y más, en una página de pago segura.</div></div>
     ${card ? `<div class="row" style="margin-top:16px"><a class="btn pri" href="${esc(card)}" target="_blank" rel="noopener">Pagar con tarjeta</a></div><p class="note">Después del pago recibirás tu código de activación en tu correo o WhatsApp.</p>` : `<p class="note">El pago con tarjeta estará disponible muy pronto. Por ahora usa Yape o Plin.</p>`}`;
   openSheet(`${shead("Plan " + p.name, "Pago único · " + soles(p.price))}
     <div class="tabs"><button class="${payTab !== "card" ? "on" : ""}" data-act="tab" data-t="yape">Yape / Plin</button><button class="${payTab === "card" ? "on" : ""}" data-act="tab" data-t="card">Tarjeta</button></div>
-    ${payTab === "card" ? tarjeta : wallet}
+    ${payTab === "card" ? tarjeta : payTab === "yape" && CONFIG.mpPublicKey ? auto : wallet}
     <p class="note">¿Ya tienes tu código? <a href="#crear" data-act="code">Actívalo aquí</a>.</p>`);
 }
 function codeSheet() {
@@ -551,6 +558,24 @@ const H = {
   buy: e => { buyTier = +e.dataset.tier || 1; payTab = "yape"; checkout(); },
   tab: e => { payTab = e.dataset.t === "card" ? "card" : "yape"; checkout(); },
   wallet: e => { payTab = e.dataset.w; checkout(); },
+  payYape: async () => {
+    const cel = $("#yCel").value.replace(/\D/g, ""), otp = $("#yOtp").value.replace(/\D/g, ""), mail = $("#yMail").value.trim(), msg = $("#yMsg"), btn = $("#yBtn");
+    if (!/^9\d{8}$/.test(cel)) return toast("Escribe tu celular de 9 dígitos");
+    if (!/^\d{6}$/.test(otp)) return toast("El código de aprobación tiene 6 dígitos");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return toast("Escribe un correo válido");
+    btn.disabled = true; msg.textContent = "Procesando tu pago…";
+    try {
+      if (!window.MercadoPago) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "https://sdk.mercadopago.com/js/v2"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+      const mp = new MercadoPago(CONFIG.mpPublicKey);
+      const tk = await mp.yape({ otp, phoneNumber: cel }).create();
+      const r = await fetch("/api/pay", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: tk.id || tk, tier: buyTier, email: mail }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.code) { msg.textContent = j.error || "El pago no se aprobó. Intenta otra vez."; btn.disabled = false; return; }
+      store.set("lazo-code", j.code); tier = j.tier;
+      openSheet(`${shead("¡Pago aprobado!")}<p class="okmsg">Tu plan ${PLANS[j.tier].name} ya está activo en este navegador.</p><p class="mute">Guarda tu código por si cambias de celular o navegador:</p><div class="box"><div class="big" style="font-size:22px">${esc(j.code)}</div></div><div class="row" style="margin-top:16px"><a class="btn pri" href="#crear" data-act="close">Ir a crear mi app</a></div>`);
+      if (!$("#builder").hidden) { drawStatic(); refresh(true); } else drawLanding();
+    } catch (e) { msg.textContent = "No se pudo validar tu Yape. Revisa el celular y genera un código nuevo."; btn.disabled = false; }
+  },
   copyNum: async () => { const w = payTab === "plin" ? CONFIG.plin : CONFIG.yape; try { await navigator.clipboard.writeText(w.numero.replace(/\s/g, "")); toast("Número copiado") } catch (x) { toast("Cópialo a mano: " + w.numero) } },
   sendWa: () => {
     const n = $("#cN").value.trim(), op = $("#cOp").value.trim(); if (!n || !op) return toast("Escribe tu nombre y el número de operación");
@@ -610,7 +635,7 @@ drawLanding(); route();
 (async () => {
   if (window.claude && claude.use) { const [d, s] = await Promise.all([claude.use("downloads"), claude.use("sample")].map(p => p.catch(() => null))); downloads = d; sample = s; }
   if (!sample && SERVER_AI) sample = {};
-  try { const r = await fetch("/api/config"); if (r.ok) { const c = await r.json(); ["yape", "plin", "whatsapp", "linksTarjeta"].forEach(k => { if (c[k]) CONFIG[k] = c[k]; }); } } catch (e) {}
+  try { const r = await fetch("/api/config"); if (r.ok) { const c = await r.json(); ["yape", "plin", "whatsapp", "linksTarjeta", "mpPublicKey"].forEach(k => { if (c[k]) CONFIG[k] = c[k]; }); } } catch (e) {}
   const saved = store.get("lazo-code"); if (saved) { tier = await checkCode(saved); if (tier) { if (!$("#builder").hidden) { drawStatic(); refresh(true); } else drawLanding(); } }
   aiReady = true; if (!$("#builder").hidden) drawAI(); runPending();
 })();
